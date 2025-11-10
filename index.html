@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Fastboot 工具箱 — v3.1（免驱回归 + 连接修复）</title>
+<style>
+:root{
+  --primary: #1f6feb;
+  --bg-start: #f7fbff;
+  --card-bg: rgba(255,255,255,0.68);
+  --glass-blur: 12px;
+  --muted: #6b7280;
+  --radius: 14px;
+  --shadow: 0 10px 30px rgba(13,38,76,0.08);
+  --max-width: 1100px;
+  --gap: 18px;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+html,body{height:100%;background:linear-gradient(180deg,var(--bg-start),#eef5ff);-webkit-font-smoothing:antialiased;color:#0b1220;}
+.container{max-width:var(--max-width);margin:18px auto;padding:12px;display:grid;grid-template-columns:300px 1fr;gap:var(--gap);align-items:start;}
+@media (max-width:960px){ .container{grid-template-columns:1fr;padding:8px;} }
+.sidebar{background:var(--card-bg);backdrop-filter: blur(var(--glass-blur));border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);border:1px solid rgba(20,40,80,0.04);height:calc(100vh - 36px);overflow:auto;}
+.brand{font-weight:800;color:var(--primary);font-size:1.05rem;margin-bottom:6px;}
+.small{font-size:0.9rem;color:var(--muted);}
+.nav{margin-top:12px;display:flex;flex-direction:column;gap:8px;}
+.nav button{background:transparent;border:none;text-align:left;padding:10px;border-radius:10px;font-weight:700;cursor:pointer;}
+.nav button.active{background:linear-gradient(90deg, rgba(31,111,235,0.12), rgba(31,111,235,0.04));color:var(--primary);}
+.side-card{margin-top:12px;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.6),rgba(255,255,255,0.52));border:1px solid rgba(12,20,40,0.04);}
+.main{display:flex;flex-direction:column;gap:var(--gap);min-height:80vh;}
+.panel{background:var(--card-bg);backdrop-filter: blur(var(--glass-blur));border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);border:1px solid rgba(20,40,80,0.04);}
+.toolbar{display:none;position:fixed;left:12px;right:12px;top:12px;padding:8px 12px;z-index:100;align-items:center;gap:10px;}
+@media(max-width:960px){ .toolbar{display:flex;} .sidebar{position:fixed;left:12px;top:82px;bottom:12px;width:260px;transform:translateX(-360px);transition:transform .22s ease;z-index:60;} .sidebar.open{transform:translateX(0);} }
+#menu-toggle { background: rgba(0,0,0,0.36); backdrop-filter: blur(8px); color: #fff; border: none; font-weight: 700; border-radius: 10px; padding: 10px 14px; height: 48px; display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.25); cursor: pointer; }
+#menu-toggle:active { background: rgba(0,0,0,0.48); }
+.status-row{display:flex;justify-content:space-between;align-items:center;}
+.status-badge{padding:8px 12px;border-radius:999px;background:linear-gradient(90deg, rgba(31,111,235,0.12), rgba(31,111,235,0.04));color:var(--primary);font-weight:700;}
+label{display:block;font-weight:700;margin-bottom:8px;}
+.input, input[type="text"], select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(12,20,40,0.06);background:rgba(255,255,255,0.7);}
+input[type="file"]{padding:8px;border-radius:8px;}
+.btn{background:var(--primary);color:#fff;padding:10px 14px;border-radius:10px;border:none;font-weight:700;cursor:pointer;}
+.btn.ghost{background:transparent;border:1px solid rgba(12,20,40,0.06);color:#0b1220;}
+.row{display:flex;gap:12px;align-items:center;}
+.queue-list{margin-top:12px;border-radius:10px;padding:8px;background:rgba(255,255,255,0.6);border:1px dashed rgba(12,20,40,0.04);}
+.queue-item{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfdff);border:1px solid rgba(12,20,40,0.03);margin-bottom:8px;}
+.queue-item .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.queue-controls{display:flex;gap:8px;align-items:center;justify-content:flex-end;}
+.progress{height:10px;background:#eef3ff;border-radius:999px;overflow:hidden;}
+.progress-inner{height:100%;background:linear-gradient(90deg,var(--primary),#4fa0ff);width:0%;}
+.log{height:220px;padding:12px;border-radius:10px;background:rgba(15,23,36,0.03);font-family:monospace;overflow:auto;color:#0b1220;}
+@media(max-width:600px){
+  .container{grid-template-columns:1fr;padding:10px;}
+  .sidebar{height:auto;top:auto;position:fixed;left:12px;top:64px;bottom:12px;width:260px;transform:translateX(-360px);transition:transform .22s ease;}
+  .panel{padding:12px;border-radius:12px;}
+  .status-row{flex-direction:column;align-items:flex-start;gap:8px;}
+  .row{flex-direction:column;}
+  .queue-item{padding:12px;}
+  label{white-space:normal;}
+  .input, input[type="text"], select{padding:10px;font-size:0.98rem;}
+  .btn{padding:10px;font-size:0.98rem;border-radius:10px;}
+  .log{height:200px;}
+  .status-badge{font-size:0.95rem;padding:8px 10px;}
+}
+label.inline { display:inline-block; min-width:84px; white-space:nowrap;}
+.toast{position:fixed;right:18px;top:18px;background:rgba(0,0,0,0.75);color:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.3);z-index:200;opacity:0;transition:opacity .28s;}
+.toast.show{opacity:1;}
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button id="menu-toggle" aria-label="菜单按钮"><span class="menu-icon">☰</span> <span style="font-weight:700">菜单</span></button>
+    <div style="flex:1;text-align:center;font-weight:800;color:var(--primary)">Fastboot 工具箱</div>
+    <div style="width:48px"></div>
+  </div>
+
+  <div class="container">
+    <aside id="sidebar" class="sidebar" role="navigation" aria-label="侧边栏">
+      <div class="brand">Fastboot 工具箱</div>
+      <div class="small">专业 · 简洁</div>
+      <nav class="nav" aria-label="主导航">
+        <button id="nav-queue" class="active">刷写队列</button>
+        <button id="nav-single">单文件刷写</button>
+        <button id="nav-adv">高级命令</button>
+        <button id="nav-logs">日志</button>
+      </nav>
+      <div class="side-card">
+        <div class="small">设备</div>
+        <div id="device-summary" style="font-weight:700;margin-top:6px;">未连接</div>
+        <div style="margin-top:10px;">
+          <button id="connect-btn" class="btn" style="width:100%;">连接设备</button>
+        </div>
+        <div style="margin-top:12px;">
+          <div class="small">模式</div>
+          <div style="margin-top:8px;display:flex;gap:8px;">
+            <button id="mode-fastboot" class="btn ghost" style="flex:1;">Fastboot (兼容)</button>
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <div style="display:flex;gap:8px;">
+            <button id="reboot-device" class="btn ghost" style="flex:1;">重启</button>
+            <button id="reboot-bl" class="btn ghost" style="flex:1;">重启 Bootloader</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" role="main">
+      <section id="panel-queue" class="panel">
+        <div class="status-row">
+          <div style="display:flex;flex-direction:column;">
+            <div style="font-weight:800;font-size:1.05rem;">刷写队列</div>
+            <div class="small" style="margin-top:6px;">批量添加镜像并按序刷入</div>
+          </div>
+          <div id="overall-status" class="status-badge">准备</div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:12px;" class="add-row">
+          <div style="flex:1;">
+            <label class="inline">添加镜像</label>
+            <input id="file-input" type="file" accept=".img" multiple>
+            <div class="small" style="margin-top:8px;color:var(--muted);">支持多选或多次添加。</div>
+          </div>
+          <div style="width:240px;">
+            <label class="inline">默认映射</label>
+            <select id="default-map" class="input">
+              <option value="">关闭</option>
+              <option value="auto">智能映射（依据文件名）</option>
+            </select>
+            <div style="margin-top:8px;"><button id="start-queue" class="btn" style="width:100%;">开始队列刷入</button></div>
+          </div>
+        </div>
+        <div id="queue-list" class="queue-list" style="margin-top:12px;">
+          <div id="queue-empty" class="small">队列为空 — 添加镜像开始。</div>
+        </div>
+        <div style="margin-top:12px;">
+          <label>整体进度</label>
+          <div class="progress"><div id="overall-progress" class="progress-inner" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="panel-single" class="panel" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-weight:800;">单文件刷写</div>
+          <div class="small">选择单个镜像并刷入目标分区</div>
+        </div>
+        <div style="margin-top:12px;display:grid;grid-template-columns:1fr 220px;gap:12px;">
+          <div>
+            <label class="inline">选择镜像</label>
+            <input id="single-file" type="file" accept=".img">
+            <div id="single-info" class="small" style="margin-top:6px;">未选择</div>
+          </div>
+          <div>
+            <label class="inline">目标分区</label>
+            <select id="single-partition" class="input">
+              <option value="">-- 请选择 --</option>
+              <option value="boot">boot</option><option value="recovery">recovery</option>
+              <option value="system">system</option><option value="vendor">vendor</option>
+              <option value="vbmeta">vbmeta</option><option value="dtbo">dtbo</option>
+            </select>
+            <div style="margin-top:8px;"><button id="single-flash" class="btn" style="width:100%;">开始刷入</button></div>
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <label>传输进度</label>
+          <div class="progress"><div id="single-progress" class="progress-inner" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="panel-adv" class="panel" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-weight:800;">高级命令</div>
+          <div class="small">直接执行 fastboot 命令</div>
+        </div>
+        <div style="margin-top:12px;">
+          <label class="inline">命令</label>
+          <input id="adv-cmd" type="text" placeholder="例如: getvar all" class="input">
+          <div style="margin-top:8px;display:flex;gap:8px;">
+            <button id="adv-run" class="btn">执行</button>
+            <button id="adv-clear" class="btn ghost">清空</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-logs" class="panel" style="display:none;">
+        <div style="font-weight:800;">日志</div>
+        <div id="log-area" class="log" style="margin-top:12px;">[日志] 工具已就绪。</div>
+      </section>
+
+    </main>
+  </div>
+
+<script>
+/* UI control */
+const sidebar = document.getElementById('sidebar');
+const menuToggle = document.getElementById('menu-toggle');
+const navQueue = document.getElementById('nav-queue');
+const navSingle = document.getElementById('nav-single');
+const navAdv = document.getElementById('nav-adv');
+const navLogs = document.getElementById('nav-logs');
+const panels = { queue: document.getElementById('panel-queue'), single: document.getElementById('panel-single'), adv: document.getElementById('panel-adv'), logs: document.getElementById('panel-logs') };
+const logArea = document.getElementById('log-area');
+const deviceSummary = document.getElementById('device-summary');
+const connectBtn = document.getElementById('connect-btn');
+const overallStatus = document.getElementById('overall-status');
+
+function lg(msg){ const t = new Date().toLocaleTimeString(); logArea.textContent += `\n[${t}] ${msg}`; logArea.scrollTop = logArea.scrollHeight; }
+
+menuToggle && menuToggle.addEventListener('click', ()=> sidebar.classList.toggle('open'));
+window.addEventListener('resize', ()=> { if(window.innerWidth > 960) sidebar.classList.remove('open'); });
+
+function clearActive(){ [navQueue,navSingle,navAdv,navLogs].forEach(b=>b.classList.remove('active')); }
+function showPanel(p){ Object.values(panels).forEach(x=>x.style.display='none'); panels[p].style.display='block'; clearActive(); if(p==='queue') navQueue.classList.add('active'); if(p==='single') navSingle.classList.add('active'); if(p==='adv') navAdv.classList.add('active'); if(p==='logs') navLogs.classList.add('active'); sidebar.classList.remove('open'); }
+navQueue.addEventListener('click', ()=> showPanel('queue'));
+navSingle.addEventListener('click', ()=> showPanel('single'));
+navAdv.addEventListener('click', ()=> showPanel('adv'));
+navLogs.addEventListener('click', ()=> showPanel('logs'));
+
+/* Connection logic (CL2) with ensureDeviceReady and a single automatic retry (B behavior) */
+let device = null;
+let claimedInterface = null;
+let _transferLock = false;
+
+async function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+async function acquireLock(){ while(_transferLock) await sleep(40); _transferLock = true; }
+function releaseLock(){ _transferLock = false; }
+
+async function tryClaimInterfaces(dev){
+  // try interfaces 0,1,2 in order; return claimed index or null
+  const candidates = [0,1,2];
+  for(const idx of candidates){
+    try{
+      await dev.claimInterface(idx);
+      return idx;
+    }catch(e){
+      // ignore and try next
+    }
+  }
+  return null;
+}
+
+async function ensureDeviceReady(){ 
+  if(!device) return false;
+  try{
+    if(!device.opened){
+      await device.open();
+      if(device.configuration === null) await device.selectConfiguration(1);
+    }
+  }catch(e){
+    lg('ensure: open/selectConfiguration 失败: '+(e.message||e));
+    // fall through to retry logic
+  }
+
+  // if already claimed, assume ready
+  if(typeof claimedInterface === 'number'){
+    return true;
+  }
+
+  // try to claim interfaces (CL2)
+  try{
+    const claimed = await tryClaimInterfaces(device);
+    if(claimed !== null){
+      claimedInterface = claimed;
+      lg('ensure: claim 成功接口 ' + claimedInterface);
+      return true;
+    }else{
+      lg('ensure: claim 所有尝试接口失败');
+      return false;
+    }
+  }catch(e){
+    lg('ensure: claim 失败: '+(e.message||e));
+    return false;
+  }
+}
+
+connectBtn.addEventListener('click', async ()=>{
+  try{
+    const filters = [{vendorId:0x18d1},{vendorId:0x2717},{vendorId:0x04e8},{vendorId:0x0fce},{vendorId:0x2a70}];
+    const dev = await navigator.usb.requestDevice({ filters });
+    device = dev;
+    let ok = false;
+    try{
+      ok = await ensureDeviceReady();
+    }catch(e){ ok = false; }
+    if(!ok){
+      // per choice B: try once more after small delay
+      lg('首次 claim 失败，等待并重试一次...');
+      await sleep(300);
+      try{ ok = await ensureDeviceReady(); }catch(e){ ok = false; }
+    }
+    if(!ok){
+      // per B: inform user to reconnect, but still keep device reference for potential use
+      deviceSummary.textContent = `已连接（未完全 claim） ${device.productName || '设备'}`;
+      overallStatus.textContent = '已连接（部分）';
+      lg('设备连接后无法 claim 接口（提示用户重新连接）');
+      alert('已连接设备，但无法成功 claim 接口。请尝试拔插数据线或在设备上切换 USB 模式后重试。');
+      return;
+    }
+    deviceSummary.textContent = `已连接 ${device.productName || '设备'} (${device.vendorId.toString(16)}:${device.productId.toString(16)})`;
+    overallStatus.textContent = '已连接';
+    lg('设备连接并已 claim');
+  }catch(e){
+    lg('连接失败: ' + (e.message||e));
+    alert('连接失败：' + (e.message||e));
+  }
+});
+
+/* fastboot command with readiness check and transfer lock */
+async function fastbootCommand(cmd){
+  if(!device) throw new Error('未连接设备');
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  // ensure device is open & claimed (per B: try once here and if fails, alert)
+  let ready = await ensureDeviceReady();
+  if(!ready){
+    // try one more time quickly
+    lg('fastbootCommand: ensureDeviceReady 首次失败，重试...');
+    await sleep(200);
+    ready = await ensureDeviceReady();
+  }
+  if(!ready){
+    alert('设备未准备好（open/claim 失败）。请重新连接设备后再试。');
+    throw new Error('Device not ready');
+  }
+
+  await acquireLock();
+  try{
+    // try endpoint 1 then 2
+    try{
+      await device.transferOut(1, enc.encode(cmd));
+      const res = await device.transferIn(1, 512);
+      return dec.decode(res.data);
+    }catch(e){
+      try{
+        await device.transferOut(2, enc.encode(cmd));
+        const res = await device.transferIn(2, 512);
+        return dec.decode(res.data);
+      }catch(err){
+        throw err;
+      }
+    }
+  }finally{
+    releaseLock();
+  }
+}
+
+async function sendChunkWithZLP(data){
+  if(!device) throw new Error('未连接设备');
+
+  let ready = await ensureDeviceReady();
+  if(!ready){
+    // quick retry
+    await sleep(150);
+    ready = await ensureDeviceReady();
+  }
+  if(!ready){
+    alert('设备未准备好（open/claim 失败）。请重新连接设备后再试。');
+    throw new Error('Device not ready');
+  }
+
+  await acquireLock();
+  try{
+    try{
+      await device.transferOut(1, data);
+      if(data.byteLength % 1024 === 0) await device.transferOut(1, new Uint8Array());
+      return;
+    }catch(e){
+      await device.transferOut(2, data);
+      if(data.byteLength % 1024 === 0) await device.transferOut(2, new Uint8Array());
+      return;
+    }
+  }finally{
+    releaseLock();
+  }
+}
+
+async function flashImageBuffer(buffer, partition, onProgress){
+  const total = buffer.byteLength;
+  const chunkSize = 1024*1024;
+  const sizeHex = total.toString(16).padStart(8,'0');
+  lg(`发送 download:${sizeHex} ...`);
+  const ack = await fastbootCommand(`download:${sizeHex}`);
+  lg('设备响应: ' + ack.trim());
+  for(let offset=0; offset<total; offset+=chunkSize){
+    const chunk = buffer.slice(offset, offset+chunkSize);
+    await sendChunkWithZLP(chunk);
+    if(typeof onProgress === 'function') onProgress(Math.min(((offset+chunk.byteLength)/total)*100,100));
+  }
+  try{ const done = await device.transferIn(1,64); lg('传输完成: ' + new TextDecoder().decode(done.data).trim()); }catch(e){ try{ const done = await device.transferIn(2,64); lg('传输完成: ' + new TextDecoder().decode(done.data).trim()); }catch(_){ } }
+  const res = await fastbootCommand(`flash:${partition}`);
+  lg('刷写结果: ' + res.trim());
+}
+
+/* Queue implementation (same as before) */
+const fileInput = document.getElementById('file-input');
+const queueList = document.getElementById('queue-list');
+const queueEmpty = document.getElementById('queue-empty');
+const startQueueBtn = document.getElementById('start-queue');
+const overallProgress = document.getElementById('overall-progress');
+let queue = [];
+fileInput.addEventListener('change', (e)=>{ const files = Array.from(e.target.files || []); files.forEach(f => addToQueue(f)); });
+function addToQueue(file){ const id = crypto.randomUUID(); const guessed = guessPartitionFromName(file.name); const item = { id, file, name: file.name, size: file.size, partition: guessed }; queue.push(item); renderQueue(); }
+function renderQueue(){ queueList.innerHTML = ''; if(queue.length === 0){ queueList.appendChild(queueEmpty); overallProgress.style.width = '0%'; return; } queue.forEach((it, idx) => { const div = document.createElement('div'); div.className = 'queue-item'; const meta = document.createElement('div'); meta.className = 'meta'; const left = document.createElement('div'); left.innerHTML = `<div style="font-weight:700">${escapeHtml(it.name)}</div><div class="small" style="color:var(--muted)">${(it.size/1024/1024).toFixed(2)} MB</div>`; const rightControls = document.createElement('div'); rightControls.className = 'queue-controls'; const partInput = document.createElement('input'); partInput.type='text'; partInput.value = it.partition || ''; partInput.placeholder='分区（例如: boot）'; partInput.style.padding='8px'; partInput.style.borderRadius='8px'; partInput.style.border='1px solid rgba(12,20,40,0.06)'; partInput.addEventListener('change', (e)=>{ it.partition = e.target.value.trim(); }); const upBtn = document.createElement('button'); upBtn.className='btn ghost'; upBtn.textContent='上移'; upBtn.style.padding='6px 8px'; upBtn.onclick = ()=>{ moveUp(it.id); }; const downBtn = document.createElement('button'); downBtn.className='btn ghost'; downBtn.textContent='下移'; downBtn.style.padding='6px 8px'; downBtn.onclick = ()=>{ moveDown(it.id); }; const delBtn = document.createElement('button'); delBtn.className='btn ghost'; delBtn.textContent='删除'; delBtn.style.padding='6px 8px'; delBtn.onclick = ()=>{ removeItem(it.id); }; rightControls.appendChild(partInput); rightControls.appendChild(upBtn); rightControls.appendChild(downBtn); rightControls.appendChild(delBtn); meta.appendChild(left); div.appendChild(meta); div.appendChild(rightControls); queueList.appendChild(div); }); }
+function moveUp(id){ const idx = queue.findIndex(q=>q.id===id); if(idx>0){ [queue[idx-1], queue[idx]] = [queue[idx], queue[idx-1]]; renderQueue(); } }
+function moveDown(id){ const idx = queue.findIndex(q=>q.id===id); if(idx>=0 && idx<queue.length-1){ [queue[idx+1], queue[idx]] = [queue[idx], queue[idx+1]]; renderQueue(); } }
+function removeItem(id){ queue = queue.filter(q=>q.id!==id); renderQueue(); }
+function guessPartitionFromName(name){ const n = name.toLowerCase(); if(n.includes('boot')) return 'boot'; if(n.includes('recovery')) return 'recovery'; if(n.includes('system')) return 'system'; if(n.includes('vendor')) return 'vendor'; if(n.includes('vbmeta')) return 'vbmeta'; if(n.includes('dtbo')) return 'dtbo'; return ''; }
+
+startQueueBtn.addEventListener('click', async ()=>{
+  if(!device) return alert('请先连接设备');
+  if(queue.length === 0) return alert('队列为空');
+  for(const it of queue){ if(!it.partition){ const p = prompt(`未设置分区：${it.name}，请输入分区名：`, guessPartitionFromName(it.name) || ''); if(!p) return alert('请为每个镜像设置分区'); it.partition = p.trim(); } }
+  overallStatus.textContent = '执行中';
+  lg('开始队列刷写，共 '+queue.length+' 项');
+  for(let i=0;i<queue.length;i++){
+    const it = queue[i];
+    try{
+      lg(`开始 ${i+1}/${queue.length}：${it.name} -> ${it.partition}`);
+      const buf = await it.file.arrayBuffer();
+      await flashImageBuffer(buf, it.partition, (subPct)=>{ const overallPct = ((i + subPct/100) / queue.length) * 100; overallProgress.style.width = overallPct + '%'; });
+      lg(`完成 ${it.name}`);
+    }catch(e){
+      lg(`第 ${i+1} 项失败：${e.message || e}`);
+      const cont = confirm('第 '+(i+1)+' 项刷写失败，是否继续后续任务？');
+      if(!cont){ overallStatus.textContent = '中止'; return; }
+    }
+  }
+  overallStatus.textContent = '完成';
+  overallProgress.style.width = '100%';
+  lg('队列刷写完成');
+  alert('队列刷写完成。');
+});
+
+/* single flash */
+const singleFileInput = document.getElementById('single-file');
+const singleInfo = document.getElementById('single-info');
+const singlePartition = document.getElementById('single-partition');
+const singleFlashBtn = document.getElementById('single-flash');
+const singleProgress = document.getElementById('single-progress');
+singleFileInput.addEventListener('change', (e)=>{ const f = e.target.files[0]; if(!f){ singleInfo.textContent = '未选择'; return; } singleInfo.textContent = `${f.name} · ${(f.size/1024/1024).toFixed(2)} MB`; singlePartition.value = guessPartitionFromName(f.name) || ''; });
+singleFlashBtn.addEventListener('click', async ()=>{ if(!device) return alert('请先连接设备'); const f = singleFileInput.files[0]; const p = singlePartition.value.trim(); if(!f || !p) return alert('请选择镜像并设定分区'); try{ lg(`开始刷写 ${f.name} -> ${p}`); const buf = await f.arrayBuffer(); await flashImageBuffer(buf, p, (pct)=>{ singleProgress.style.width = pct + '%'; }); lg('单文件刷写完成'); singleProgress.style.width = '0%'; alert('单文件刷写完成。'); }catch(e){ lg('单文件刷写失败：' + (e.message || e)); alert('刷写失败，查看日志'); } });
+
+/* adv commands */
+document.getElementById('adv-run').addEventListener('click', async ()=>{ if(!device) return alert('请先连接设备'); const cmd = document.getElementById('adv-cmd').value.trim(); if(!cmd) return alert('请输入命令'); try{ lg('执行 fastboot 命令：' + cmd); const res = await fastbootCommand(cmd); lg('返回：' + res.trim()); }catch(e){ lg('命令执行失败：' + (e.message || e)); alert('命令执行失败，查看日志'); } });
+
+/* reboot */
+document.getElementById('reboot-device').addEventListener('click', async ()=>{ if(!device) return alert('请先连接设备'); try{ lg('发送 reboot'); await fastbootCommand('reboot'); lg('已发送重启命令'); }catch(e){ lg('重启失败：' + (e.message||e)); alert('重启失败'); } });
+document.getElementById('reboot-bl').addEventListener('click', async ()=>{ if(!device) return alert('请先连接设备'); try{ lg('发送 reboot-bootloader'); await fastbootCommand('reboot-bootloader'); lg('已发送'); }catch(e){ lg('失败：' + (e.message||e)); alert('失败'); } });
+
+/* helpers */
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+/* initial */
+lg('工具就绪 — v3.1（自动重试一次 open/claim，失败提示重新连接）已启用。');
+</script>
+</body>
+</html>
